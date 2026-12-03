@@ -1,0 +1,44 @@
+import 'dart:async';
+import 'package:flutter_vless/flutter_vless.dart';
+import '../../core/logger.dart';
+import '../models/server.dart';
+
+/// سنجش تأخیر واقعی سرورها از طریق موتور Xray
+class PingService {
+  final FlutterVless _vless;
+
+  PingService(this._vless);
+
+  /// تأخیر یک سرور قبل از اتصال (برای نمایش در لیست سرورها)
+  Future<int?> pingServer(VpnServer server) async {
+    try {
+      final parsed = FlutterVless.parse(server.toShareLink());
+      if (parsed == null) return null;
+      final config = parsed.getFullConfiguration();
+      final latency = await _vless.getServerDelay(config);
+      return latency;
+    } catch (e, st) {
+      RyvnLogger.error('pingServer failed', error: e, stack: st);
+      return null;
+    }
+  }
+
+  /// تأخیر سرورهای متعدد به‌صورت موازی
+  Future<Map<String, int?>> pingAll(List<VpnServer> servers) async {
+    final results = <String, int?>{};
+    await Future.wait(servers.map((s) async {
+      results[s.id] = await pingServer(s);
+    }));
+    return results;
+  }
+
+  /// تأخیر از داخل تونل فعال (فقط پس از اتصال موفق)
+  Future<int?> pingConnected({String url = 'https://www.google.com/generate_204'}) async {
+    try {
+      return await _vless.getConnectedServerDelay(url: url);
+    } catch (e) {
+      RyvnLogger.error('pingConnected failed', error: e);
+      return null;
+    }
+  }
+}
