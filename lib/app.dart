@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'presentation/providers/vpn_provider.dart';
+import 'presentation/providers/settings_provider.dart';
 import 'data/services/vpn_service.dart';
+import 'data/repositories/settings_repository.dart';
 import 'routing/app_router.dart';
 import 'core/app_theme.dart';
 
@@ -15,14 +17,21 @@ class RyvnApp extends StatelessWidget {
         ChangeNotifierProvider(
           create: (_) => VpnProvider(VpnService()..initialize()),
         ),
+        ChangeNotifierProvider(
+          create: (_) => SettingsProvider(SettingsRepository())..loadSettings(),
+        ),
       ],
-      child: MaterialApp.router(
-        title: 'RYVN',
-        theme: AppTheme.lightTheme,
-        darkTheme: AppTheme.darkTheme,
-        themeMode: ThemeMode.dark, // پیش‌فرض روی حالت تاریک
-        routerConfig: appRouter,
-        debugShowCheckedModeBanner: false,
+      child: Consumer<SettingsProvider>(
+        builder: (context, settings, _) {
+          return MaterialApp.router(
+            title: 'RYVN',
+            theme: AppTheme.lightTheme,
+            darkTheme: AppTheme.darkTheme,
+            themeMode: settings.themeMode,
+            routerConfig: appRouter,
+            debugShowCheckedModeBanner: false,
+          );
+        },
       ),
     );
   }
