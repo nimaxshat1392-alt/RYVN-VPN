@@ -1,0 +1,121 @@
+import 'package:flutter/foundation.dart';
+import '../../data/models/server.dart';
+import '../../data/repositories/server_repository.dart';
+import '../../data/services/subscription_service.dart';
+import '../../domain/usecases/smart_connect_usecase.dart';
+import '../../core/logger.dart';
+
+class ServerProvider extends ChangeNotifier {
+  final ServerRepository _repository;
+  final SubscriptionService _subscriptionService;
+  final SmartConnectUseCase _smartConnect;
+
+  List<VpnServer> _servers = [];
+  List<VpnServer> _filtered = [];
+  bool _isLoading = false;
+  String _query = '';
+  bool _isSmartConnecting = false;
+
+  ServerProvider({
+    required ServerRepository repository,
+    required SubscriptionService subscriptionService,
+    required SmartConnectUseCase smartConnect,
+  })  : _repository = repository,
+        _subscriptionService = subscriptionService,
+        _smartConnect = smartConnect;
+
+  List<VpnServer> get servers => List.unmodifiable(_servers);
+  List<VpnServer> get filtered => List.unmodifiable(_filtered);
+  bool get isLoading => _isLoading;
+  bool get isSmartConnecting => _isSmartConnecting;
+
+  Future<void> load() async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      _servers = await _repository.loadServers();
+      _applyFilter();
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// جستجو بر اساس نام یا آدرس
+  void search(String query) {
+    _query = query.toLowerCase();
+    _applyFilter();
+    notifyListeners();
+  }
+
+  void _applyFilter() {
+    if (_query.isEmpty) {
+      _filtered = List.from(_servers);
+    } else {
+      _filtered = _servers
+          .where((s) =>
+              s.name.toLowerCase().contains(_query) ||
+              s.address.toLowerCase().contains(_query))
+          .toList();
+    }
+  }
+
+  /// وارد کردن اشتراک از URL
+  Future<int> importSubscription(String url) async {
+    final imported = await _subscriptionService.importFromUrl(url);
+    if (imported.isEmpty) return 0;
+
+    // ادغام با سرورهای موجود (جلوگیری از تکرار بر اساس id)
+    final existingIds = _servers.map((s) => s.id).toSet();
+    final newServers =
+        imported.where((s) => !existingIds.contains(s.id)).toList();
+
+    _servers.addAll(newServers);
+    await _repository.saveServers(_servers);
+    _applyFilter();
+    notifyListeners();
+    return newServers.length;
+  }
+
+  /// افزودن از کلیپ‌بورد
+  Future<bool> addFromClipboard(String link) async {
+    final server = _subscriptionService.importFromShareLink(link);
+    if (server == null) return false;
+    _servers.add(server);
+    await _repository.saveServers(_servers);
+    _applyFilter();
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> remove(String id) async {
+    _servers.removeWhere((s) => s.id == id);
+    await _repository.saveServers(_servers);
+    _applyFilter();
+    notifyListeners();
+  }
+
+  /// اتصال هوشمند به سریع‌ترین سرور
+  Future<VpnServer?> connectToFastest() async {
+    _isSmartConnecting = true;
+    notifyListeners();
+    try {
+      return await _smartConnect.connectToFastest(_servers);
+    } finally {
+      _isSmartConnecting = false;
+      notifyListeners();
+    }
+  }
+
+  /// به‌روزرسانی تأخیرها در UI
+  void updatePingResults(Map<String, int?> pings) {
+    for (var i = 0; i < _servers.length; i++) {
+      final p = pings[_servers[i].id];
+      if (p != null) {
+        _servers[i] = _servers[i].copyWith(lastPingMs: p);
+      }
+    }
+    _applyFilter();
+    notifyListeners();
+  }
+}
