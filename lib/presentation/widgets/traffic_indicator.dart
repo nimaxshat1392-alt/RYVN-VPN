@@ -17,21 +17,31 @@ class TrafficIndicator extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
-        _metric(Icons.arrow_upward, 'آپلود', _formatBytes(uploadBytes)),
-        _metric(Icons.arrow_downward, 'دانلود', _formatBytes(downloadBytes)),
-        _metric(Icons.timer, 'مدت', _formatDuration(duration)),
+        _glassCard(Icons.arrow_upward, 'آپلود', _formatBytes(uploadBytes), Colors.orangeAccent),
+        _glassCard(Icons.arrow_downward, 'دانلود', _formatBytes(downloadBytes), Colors.greenAccent),
+        _glassCard(Icons.timer, 'مدت', _formatDuration(duration), Colors.purpleAccent),
       ],
     );
   }
 
-  Widget _metric(IconData icon, String label, String value) {
-    return Column(
-      children: [
-        Icon(icon, size: 20),
-        const SizedBox(height: 4),
-        Text(label, style: const TextStyle(fontSize: 12)),
-        Text(value, style: const TextStyle(fontWeight: FontWeight.bold)),
-      ],
+  Widget _glassCard(IconData icon, String label, String value, Color color) {
+    return Container(
+      width: 100,
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: color, size: 24),
+          const SizedBox(height: 8),
+          Text(label, style: const TextStyle(fontSize: 12, color: Colors.white54)),
+          const SizedBox(height: 4),
+          Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.white)),
+        ],
+      ),
     );
   }
 
