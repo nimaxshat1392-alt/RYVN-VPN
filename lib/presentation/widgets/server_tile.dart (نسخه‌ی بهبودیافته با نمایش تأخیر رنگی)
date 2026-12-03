@@ -1,0 +1,55 @@
+import 'package:flutter/material.dart';
+import '../../data/models/server.dart';
+
+class ServerTile extends StatelessWidget {
+  final VpnServer server;
+  final VoidCallback onTap;
+
+  const ServerTile({super.key, required this.server, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      leading: CircleAvatar(
+        backgroundColor: _pingColor(server.lastPingMs).withValues(alpha: 0.15),
+        child: Icon(Icons.dns, color: _pingColor(server.lastPingMs)),
+      ),
+      title: Text(server.name),
+      subtitle: Text(
+        '${server.address}:${server.port}',
+        style: const TextStyle(fontSize: 12),
+      ),
+      trailing: _pingBadge(server.lastPingMs),
+      onTap: onTap,
+    );
+  }
+
+  Widget _pingBadge(int? ping) {
+    if (ping == null) {
+      return const Text('—', style: TextStyle(color: Colors.grey));
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: _pingColor(ping).withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        '$ping ms',
+        style: TextStyle(
+          color: _pingColor(ping),
+          fontWeight: FontWeight.bold,
+          fontSize: 12,
+        ),
+      ),
+    );
+  }
+
+  /// رنگ‌بندی بر اساس کیفیت تأخیر (برای تصمیم‌گیری سریع کاربر)
+  Color _pingColor(int? ping) {
+    if (ping == null) return Colors.grey;
+    if (ping < 150) return Colors.green;
+    if (ping < 400) return Colors.orange;
+    return Colors.red;
+  }
+}
