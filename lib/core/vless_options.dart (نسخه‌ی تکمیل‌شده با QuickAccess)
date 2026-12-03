@@ -1,0 +1,23 @@
+static VlessOptions build() {
+  return const VlessOptions(
+    reconnect: ReconnectOptions(
+      enabled: true,
+      initialDelay: Duration(seconds: 1),
+      maxDelay: Duration(seconds: 30),
+      maxAttempts: 0,
+    ),
+    notification: NotificationOptions(
+      iconResourceType: 'mipmap',
+      iconResourceName: 'ic_launcher',
+      buttonLabel: 'قطع اتصال',
+      action: VlessNotificationAction.disconnect,
+    ),
+    // ⭐️ کاشی تنظیمات سریع اندروید (بدون باز کردن اپ)
+    quickAccess: QuickAccessOptions(
+      enabled: true,
+      label: 'RYVN',
+      action: VlessSystemAction.toggle,
+      requireUnlock: true, // برای امنیت بیشتر: نیاز به باز کردن قفل دستگاه
+    ),
+  );
+}
