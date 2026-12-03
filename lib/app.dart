@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'presentation/providers/vpn_provider.dart';
 import 'presentation/providers/settings_provider.dart';
+import 'presentation/providers/server_provider.dart';
+import 'presentation/providers/traffic_provider.dart';
 import 'data/services/vpn_service.dart';
 import 'data/repositories/settings_repository.dart';
 import 'routing/app_router.dart';
@@ -19,6 +21,12 @@ class RyvnApp extends StatelessWidget {
         ),
         ChangeNotifierProvider(
           create: (_) => SettingsProvider(SettingsRepository())..loadSettings(),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => ServerProvider(),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => TrafficProvider(), // اضافه شدن پرووایدر ترافیک
         ),
       ],
       child: Consumer<SettingsProvider>(
