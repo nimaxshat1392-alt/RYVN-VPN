@@ -1,102 +1,18 @@
-import 'dart:async';
-import 'package:flutter_vless/flutter_vless.dart';
-import '../../core/logger.dart';
-import '../models/server.dart';
-import '../models/connection_state.dart';
-
-/// سرویس اصلی VPN — مطابق API رسمی flutter_vless 1.1.8
-class VpnService {
-  FlutterVless? _vless;
-  VpnConnectionState _state = const VpnConnectionState();
-  final _stateController = StreamController<VpnConnectionState>.broadcast();
-
-  Stream<VpnConnectionState> get stateStream => _stateController.stream;
-  VpnConnectionState get currentState => _state;
-
-  Future<void> initialize() async {
-    try {
-      _vless = FlutterVless(
-        onStatusChanged: (status) {
-          RyvnLogger.info(
-            'VPN status=${status.state} conn=${status.connectionState.name}',
-          );
-          _mapStatus(status);
-        },
-      );
-      await _vless!.initializeVless(
-        providerBundleIdentifier: 'com.ryvn.vpn.tunnel',
-        groupIdentifier: 'group.com.ryvn.vpn',
-      );
-      RyvnLogger.info('VpnService initialized');
-    } catch (e, st) {
-      RyvnLogger.error('Failed to init VpnService', error: e, stack: st);
-    }
-  }
-
-  Future<bool> connect(VpnServer server) async {
-    if (_vless == null) await initialize();
-    _emit(_state.copyWith(
-      status: VpnConnectionStatus.connecting,
-      serverId: server.id,
-      errorMessage: null,
-    ));
-
-    try {
-      final parsed = FlutterVless.parse(server.toShareLink());
-      if (parsed == null) throw Exception('Invalid share link');
-
-      final config = parsed.getFullConfiguration();
-
-      // درخواست مجوز VPN (اندروید: دیالوگ سیستم / iOS: پروفایل Network Extension)
-      final granted = await _vless!.requestPermission();
-      if (!granted) {
-        throw Exception('VPN permission denied');
-      }
-
-      await _vless!.startVless(
-        remark: parsed.remark,
-        config: config,
-      );
-      RyvnLogger.info('VPN connecting to ${server.name}');
-      return true;
-    } catch (e, st) {
-      RyvnLogger.error('Connect failed', error: e, stack: st);
-      _emit(_state.copyWith(
-        status: VpnConnectionStatus.error,
-        errorMessage: e.toString(),
-      ));
-      return false;
-    }
-  }
-
-  Future<void> disconnect() async {
-    _emit(_state.copyWith(status: VpnConnectionStatus.disconnecting));
-    try {
-      await _vless?.stopVless();
-      _emit(const VpnConnectionState());
-    } catch (e, st) {
-      RyvnLogger.error('Disconnect failed', error: e, stack: st);
-    }
-  }
-
-  void _mapStatus(dynamic status) {
-    final state = status.state.toString().toLowerCase();
-    if (state.contains('connected')) {
-      _emit(_state.copyWith(status: VpnConnectionStatus.connected));
-    } else if (state.contains('disconnected')) {
-      _emit(const VpnConnectionState());
-    } else if (state.contains('connecting')) {
-      _emit(_state.copyWith(status: VpnConnectionStatus.connecting));
-    }
-  }
-
-  void _emit(VpnConnectionState newState) {
-    _state = newState;
-    _stateController.add(newState);
-  }
-
-  void dispose() {
-    _stateController.close();
-    _vless?.stopVless();
+Future<void> initialize() async {
+  try {
+    _vless = FlutterVless(
+      options: RyvnVlessOptions.build(), // ⭐️ اعمال اتصال مجدد خودکار
+      onStatusChanged: (status) {
+        RyvnLogger.info('VPN status=${status.state} conn=${status.connectionState.name}');
+        _mapStatus(status);
+      },
+    );
+    await _vless!.initializeVless(
+      providerBundleIdentifier: 'com.ryvn.vpn.tunnel',
+      groupIdentifier: 'group.com.ryvn.vpn',
+    );
+    RyvnLogger.info('VpnService initialized with auto-reconnect');
+  } catch (e, st) {
+    RyvnLogger.error('Failed to init VpnService', error: e, stack: st);
   }
 }
