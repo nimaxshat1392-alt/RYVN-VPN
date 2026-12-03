@@ -2,8 +2,7 @@ import 'package:flutter/foundation.dart';
 import '../../data/models/connection_state.dart';
 import '../../data/models/server.dart';
 import '../../data/services/vpn_service.dart';
-import '../../data/services/subscription_service.dart';
-import '../../domain/usecases/auto_connect_usecase.dart';
+import '../../data/repositories/server_repository.dart';
 
 class VpnProvider extends ChangeNotifier {
   final VpnService _vpnService;
@@ -46,33 +45,41 @@ class VpnProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// شروع فرآیند اتصال با استفاده از موتور هوشمند
   Future<void> startAutoConnect() async {
     if (isConnected || _isAutoConnecting) return;
 
     _isAutoConnecting = true;
-    _autoConnectStage = 'شروع اتصال خودکار...';
-    _autoConnectPercent = 0;
+    _autoConnectStage = 'هوش مصنوعی در حال آنالیز سرورها...';
+    _autoConnectPercent = 10;
     notifyListeners();
 
     try {
-      if (_vpnService.vless == null) await _vpnService.initialize();
-
-      final usecase = AutoConnectUseCase(
-        subscriptionService: SubscriptionService(),
-        vless: _vpnService.vless!,
-      );
-
-      final server = await usecase.execute(
-        onProgress: (stage, percent) {
-          _autoConnectStage = stage;
-          _autoConnectPercent = percent;
-          notifyListeners();
-        },
-      );
+      // دریافت لیست سرورها از دیتابیس
+      final servers = await ServerRepository().loadServers();
       
-      if (server != null) {
-        _activeServer = server;
+      if (servers.isEmpty) {
+        _autoConnectStage = 'هیچ سروری برای اتصال یافت نشد';
+        _isAutoConnecting = false;
+        notifyListeners();
+        return;
       }
+
+      _autoConnectPercent = 50;
+      notifyListeners();
+
+      // استفاده از متد اتصال هوشمند
+      final bestServer = await _vpnService.connectSmart(servers);
+      
+      if (bestServer != null) {
+        _activeServer = bestServer;
+        _autoConnectStage = 'اتصال هوشمند برقرار شد';
+        _autoConnectPercent = 100;
+      } else {
+        _autoConnectStage = 'هیچ سرور مناسبی یافت نشد';
+      }
+    } catch (e) {
+      _autoConnectStage = 'خطا در اتصال هوشمند';
     } finally {
       _isAutoConnecting = false;
       notifyListeners();
