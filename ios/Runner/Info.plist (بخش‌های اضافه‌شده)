@@ -1,0 +1,11 @@
+<!-- این کلیدها را داخل <dict> اصلی Info.plist اضافه کنید -->
+<key>com.apple.developer.networking.networkextension</key>
+<array>
+    <string>packet-tunnel-provider</string>
+</array>
+<key>com.apple.security.application-groups</key>
+<array>
+    <string>group.com.ryvn.vpn</string>
+</array>
+<key>FlutterVlessKeychainAccessGroup</key>
+<string>$(AppIdentifierPrefix)group.com.ryvn.vpn</string>
