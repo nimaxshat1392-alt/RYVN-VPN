@@ -1,0 +1,5 @@
+# داخل target 'RyvnTunnel' این خط را اضافه کنید
+target 'RyvnTunnel' do
+  use_frameworks!
+  pod 'SwiftyXrayKit', '~> 1.1.0'
+end
