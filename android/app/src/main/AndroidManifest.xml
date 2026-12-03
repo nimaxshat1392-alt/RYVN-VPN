@@ -1,0 +1,61 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.ryvn.vpn">
+
+    <!-- مجوز اینترنت برای اتصال به سرور -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- مجوز اجباری برای هر VpnService -->
+    <uses-permission android:name="android.permission.BIND_VPN_SERVICE"
+        tools:ignore="ProtectedPermissions" />
+    <!-- نمایش نوتیفیکیشن اتصال در اندروید ۱۳+ -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- اجرای سرویس در پیش‌زمینه (اندروید ۱۴+ نیاز به type دارد) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- راه‌اندازی خودکار در بوت (اختیاری) -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher"
+        android:label="RYVN">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/LaunchTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+
+        <!-- سرویس VPN اصلی RYVN: باید permission=BIND_VPN_SERVICE داشته باشد -->
+        <service
+            android:name=".RyvnVpnService"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="VPN tunnel for secure connectivity" />
+        </service>
+
+        <!-- راه‌اندازی خودکار پس از بوت (اختیاری) -->
+        <receiver
+            android:name=".BootReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+    </application>
+</manifest>
