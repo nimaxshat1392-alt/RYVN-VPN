@@ -1,27 +1,69 @@
 import 'package:flutter/foundation.dart';
+import '../../data/models/connection_state.dart';
 import '../../data/models/server.dart';
-import '../../data/repositories/server_repository.dart';
+import '../../data/services/vpn_service.dart';
+import '../../data/services/subscription_service.dart';
+import '../../domain/usecases/auto_connect_usecase.dart';
 
-class ServerProvider extends ChangeNotifier {
-  final ServerRepository repository;
-  List<VpnServer> _servers = [];
+class VpnProvider extends ChangeNotifier {
+  final VpnService _vpnService;
+  VpnConnectionState _state = const VpnConnectionState();
+  
+  // متغیرهای مربوط به اتصال هوشمند خودکار
+  bool _isAutoConnecting = false;
+  String _autoConnectStage = '';
+  int _autoConnectPercent = 0;
 
-  ServerProvider(this.repository);
+  VpnProvider(this._vpnService) {
+    _vpnService.stateStream.listen((s) {
+      _state = s;
+      notifyListeners();
+    });
+  }
 
-  List<VpnServer> get servers => List.unmodifiable(_servers);
+  VpnConnectionState get state => _state;
+  bool get isConnected => _state.status == VpnConnectionStatus.connected;
+  bool get isBusy => _state.status == VpnConnectionStatus.connecting || _state.status == VpnConnectionStatus.disconnecting;
+  
+  bool get isAutoConnecting => _isAutoConnecting;
+  String get autoConnectStage => _autoConnectStage;
+  int get autoConnectPercent => _autoConnectPercent;
 
-  Future<void> load() async {
-    _servers = await repository.loadServers();
+  Future<void> connect(VpnServer server) async {
+    await _vpnService.connect(server);
+  }
+
+  Future<void> disconnect() async {
+    await _vpnService.disconnect();
+  }
+
+  /// فرآیند اتصال خودکار (بدون نیاز به کانفیگ)
+  Future<void> startAutoConnect() async {
+    if (isConnected || _isAutoConnecting) return;
+
+    _isAutoConnecting = true;
+    _autoConnectStage = 'شروع اتصال خودکار...';
+    _autoConnectPercent = 0;
     notifyListeners();
-  }
 
-  Future<void> add(VpnServer server) async {
-    await repository.addServer(server);
-    await load();
-  }
+    try {
+      if (_vpnService.vless == null) await _vpnService.initialize();
 
-  Future<void> remove(String id) async {
-    await repository.removeServer(id);
-    await load();
+      final usecase = AutoConnectUseCase(
+        subscriptionService: SubscriptionService(),
+        vless: _vpnService.vless!,
+      );
+
+      await usecase.execute(
+        onProgress: (stage, percent) {
+          _autoConnectStage = stage;
+          _autoConnectPercent = percent;
+          notifyListeners();
+        },
+      );
+    } finally {
+      _isAutoConnecting = false;
+      notifyListeners();
+    }
   }
 }
