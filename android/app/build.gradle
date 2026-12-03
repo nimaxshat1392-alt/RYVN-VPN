@@ -1,0 +1,43 @@
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+android {
+    namespace = "com.ryvn.vpn"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.ryvn.vpn"
+        minSdk = 21 // حداقل برای flutter_vless
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0.0"
+    }
+
+    buildTypes {
+        release {
+            // TODO: امضای release خود را اینجا تنظیم کنید
+            signingConfig = signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    // وابستگی اصلی flutter_vless برای اندروید از Maven Central حل می‌شود
+    // (نیازی به AAR دستی نیست؛ changelog رسماً اعلام کرده runtime از Maven می‌آید)
+    implementation("dev.tfox.fluttervless:xray-android:26.7.11")
+
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+}
