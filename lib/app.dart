@@ -14,20 +14,16 @@ class RyvnApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final vpnService = VpnService();
+    vpnService.initialize();
+
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(
-          create: (_) => VpnProvider(VpnService()..initialize()),
-        ),
-        ChangeNotifierProvider(
-          create: (_) => SettingsProvider(SettingsRepository())..loadSettings(),
-        ),
-        ChangeNotifierProvider(
-          create: (_) => ServerProvider(),
-        ),
-        ChangeNotifierProvider(
-          create: (_) => TrafficProvider(), // اضافه شدن پرووایدر ترافیک
-        ),
+        Provider<VpnService>.value(value: vpnService),
+        ChangeNotifierProvider(create: (_) => VpnProvider(vpnService)),
+        ChangeNotifierProvider(create: (_) => SettingsProvider(SettingsRepository())..loadSettings()),
+        ChangeNotifierProvider(create: (_) => ServerProvider()),
+        ChangeNotifierProvider(create: (_) => TrafficProvider(vpnService)), // اتصال به سرویس واقعی
       ],
       child: Consumer<SettingsProvider>(
         builder: (context, settings, _) {
