@@ -45,7 +45,7 @@ class HomeScreen extends StatelessWidget {
                 if (vpn.isConnected)
                   ConnectionStatusCard(
                     serverName: vpn.activeServer?.name ?? 'سرور ناشناس',
-                    ping: 35,
+                    ping: vpn.activeServer?.lastPingMs ?? 35, // نمایش پینگ واقعی سرور
                   ),
                 
                 const SizedBox(height: 40),
@@ -104,15 +104,15 @@ class HomeScreen extends StatelessWidget {
 
                 const Spacer(),
 
-                // کارت‌های ترافیک با قابلیت کلیک برای رفتن به صفحه آمار زنده
+                // اتصال به آمار واقعی
                 GestureDetector(
                   onTap: () => context.push('/traffic'),
-                  child: const Padding(
-                    padding: EdgeInsets.only(bottom: 40),
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 40),
                     child: TrafficIndicator(
-                      uploadBytes: 0,
-                      downloadBytes: 0,
-                      duration: Duration.zero,
+                      uploadBytes: vpn.state.uploadBytes,
+                      downloadBytes: vpn.state.downloadBytes,
+                      duration: vpn.state.connectedDuration,
                     ),
                   ),
                 ),
