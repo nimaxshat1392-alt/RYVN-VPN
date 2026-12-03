@@ -1,3 +1,12 @@
+name: ryvn
+description: RYVN - Secure & Fast VPN powered by Xray-core
+version: 1.0.0+1
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+  flutter: '>=3.16.0'
+
 dependencies:
   flutter:
     sdk: flutter
@@ -8,7 +17,12 @@ dependencies:
   go_router: ^14.0.0
   http: ^1.1.0
   intl: ^0.19.0
-  google_fonts: ^6.2.1 # برای فونت مدرن
+  google_fonts: ^6.2.1 # اضافه شده برای فونت مدرن
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
 
 flutter:
   uses-material-design: true
