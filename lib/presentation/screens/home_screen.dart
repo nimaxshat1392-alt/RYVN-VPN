@@ -1,85 +1,109 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../providers/vpn_provider.dart';
-import '../widgets/server_tile.dart';
-import '../../data/models/server.dart';
+import '../widgets/connect_button.dart';
+import '../widgets/traffic_indicator.dart';
+import '../widgets/connection_status_card.dart';
 import '../../core/app_theme.dart';
 
-class ServersScreen extends StatefulWidget {
-  const ServersScreen({super.key});
-
-  @override
-  State<ServersScreen> createState() => _ServersScreenState();
-}
-
-class _ServersScreenState extends State<ServersScreen> {
-  String _query = '';
-
-  // نمونه داده برای نمایش (در نسخه نهایی از دیتابیس خوانده می‌شود)
-  final List<VpnServer> _dummyServers = [
-    const VpnServer(id: '1', name: 'Germany - Frankfurt', address: 'de1.ryvn.net', port: 443, uuid: 'uuid-1', lastPingMs: 42),
-    const VpnServer(id: '2', name: 'Netherlands - Amsterdam', address: 'nl1.ryvn.net', port: 443, uuid: 'uuid-2', lastPingMs: 58),
-    const VpnServer(id: '3', name: 'France - Paris', address: 'fr1.ryvn.net', port: 443, uuid: 'uuid-3', lastPingMs: 75),
-  ];
+class HomeScreen extends StatelessWidget {
+  const HomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _dummyServers.where((s) =>
-        s.name.toLowerCase().contains(_query.toLowerCase()) ||
-        s.address.toLowerCase().contains(_query.toLowerCase())).toList();
-
     return Scaffold(
-      backgroundColor: AppTheme.darkBackground,
       appBar: AppBar(
-        title: const Text('سرورهای RYVN'),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(70),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: TextField(
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                hintText: 'جستجوی سرور...',
-                hintStyle: const TextStyle(color: Colors.white38),
-                prefixIcon: const Icon(Icons.search, color: Colors.white54),
-                filled: true,
-                fillColor: Colors.white.withValues(alpha: 0.05),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-              onChanged: (v) => setState(() => _query = v),
-            ),
+        title: const Text('RYVN', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 2)),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.dns_outlined),
+            tooltip: 'لیست سرورها',
+            onPressed: () => context.push('/servers'),
+          ),
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: 'تنظیمات',
+            onPressed: () => context.push('/settings'),
+          ),
+        ],
+      ),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [AppTheme.darkBackground, Color(0xFF0F172A)],
           ),
         ),
-      ),
-      body: filtered.isEmpty
-          ? const Center(child: Text('سروری یافت نشد', style: TextStyle(color: Colors.white54)))
-          : ListView.builder(
-              padding: const EdgeInsets.only(top: 8, bottom: 80),
-              itemCount: filtered.length,
-              itemBuilder: (context, index) {
-                final s = filtered[index];
-                return ServerTile(
-                  server: s,
-                  onTap: () {
-                    context.read<VpnProvider>().connect(s);
-                    Navigator.pop(context);
-                  },
-                  onDelete: () {
-                    setState(() => _dummyServers.removeWhere((x) => x.id == s.id));
-                  },
-                );
-              },
-            ),
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: AppTheme.primaryTeal,
-        foregroundColor: Colors.black,
-        onPressed: () {
-          // TODO: باز کردن دیالوگ افزودن سرور جدید
-        },
-        child: const Icon(Icons.add),
+        child: Consumer<VpnProvider>(
+          builder: (context, vpn, _) {
+            return Column(
+              children: [
+                const Spacer(),
+                if (vpn.isConnected)
+                  ConnectionStatusCard(
+                    serverName: vpn.activeServer?.name ?? 'سرور ناشناس',
+                    ping: 35,
+                  ),
+                const SizedBox(height: 40),
+                if (vpn.isAutoConnecting) ...[
+                  SizedBox(
+                    width: 180,
+                    height: 180,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        SizedBox(
+                          width: 180,
+                          height: 180,
+                          child: CircularProgressIndicator(
+                            value: vpn.autoConnectPercent / 100,
+                            strokeWidth: 6,
+                            color: AppTheme.primaryTeal,
+                            backgroundColor: AppTheme.primaryTeal.withValues(alpha: 0.1),
+                          ),
+                        ),
+                        Text(
+                          '${vpn.autoConnectPercent}%',
+                          style: const TextStyle(fontSize: 36, fontWeight: FontWeight.bold, color: Colors.white),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Text(vpn.autoConnectStage, style: const TextStyle(color: Colors.white70, fontSize: 14)),
+                ] else ...[
+                  ConnectButton(
+                    isConnected: vpn.isConnected,
+                    isBusy: vpn.isBusy,
+                    onTap: () {
+                      if (vpn.isConnected || vpn.isBusy) {
+                        vpn.disconnect();
+                      } else {
+                        vpn.startAutoConnect();
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    vpn.isConnected ? 'متصل و امن' : 'برای اتصال لمس کنید',
+                    style: TextStyle(
+                      fontSize: 16,
+                      color: vpn.isConnected ? AppTheme.primaryTeal : Colors.white54,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+                const Spacer(),
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 40),
+                  child: TrafficIndicator(uploadBytes: 0, downloadBytes: 0, duration: Duration.zero),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
