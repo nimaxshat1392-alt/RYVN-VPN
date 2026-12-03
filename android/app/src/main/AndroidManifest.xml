@@ -9,8 +9,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- نام application به ${applicationName} تغییر کرد -->
     <application
         android:label="RYVN"
+        android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
 
         <activity
@@ -24,7 +26,6 @@
             </intent-filter>
         </activity>
 
-        <!-- سایر سرویسها و مجوزها -->
         <service
             android:name=".RyvnVpnService"
             android:permission="android.permission.BIND_VPN_SERVICE"
@@ -35,7 +36,7 @@
             </intent-filter>
         </service>
 
-        <!-- این خط حیاتی است: باید مقدار 2 باشد -->
+        <!-- این خط از هرگونه خطای v1 جلوگیری می‌کند -->
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
