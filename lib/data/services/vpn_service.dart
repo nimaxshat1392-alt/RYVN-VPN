@@ -3,6 +3,7 @@ import 'package:flutter_vless/flutter_vless.dart';
 import '../../core/logger.dart';
 import '../../core/ai/smart_connector.dart';
 import '../../core/ai/background_server_manager.dart';
+import '../../core/xray_routing.dart';
 import '../models/server.dart';
 import '../models/connection_state.dart';
 import '../repositories/server_repository.dart';
@@ -31,9 +32,24 @@ class VpnService {
         ),
         onStatusChanged: (status) {
           final s = status.state.toString().toLowerCase();
-          if (s.contains('connected')) _emit(_state.copyWith(status: VpnConnectionStatus.connected));
-          if (s.contains('disconnected')) _emit(const VpnConnectionState());
-          if (s.contains('connecting')) _emit(_state.copyWith(status: VpnConnectionStatus.connecting));
+          
+          // دریافت آمار واقعی ترافیک و زمان از پکیج
+          final down = status.download ?? 0;
+          final up = status.upload ?? 0;
+          final duration = status.duration ?? Duration.zero;
+
+          if (s.contains('connected')) {
+            _emit(_state.copyWith(
+              status: VpnConnectionStatus.connected,
+              downloadBytes: down,
+              uploadBytes: up,
+              connectedDuration: duration,
+            ));
+          } else if (s.contains('disconnected')) {
+            _emit(const VpnConnectionState());
+          } else if (s.contains('connecting')) {
+            _emit(_state.copyWith(status: VpnConnectionStatus.connecting));
+          }
         },
       );
       
@@ -42,10 +58,9 @@ class VpnService {
         groupIdentifier: 'group.com.ryvn.vpn',
       );
 
-      // راه‌اندازی سیستم هوشمند
       _smartConnector = SmartConnector(vless!);
       _bgManager = BackgroundServerManager(vless!, ServerRepository());
-      _bgManager!.startMaintenance(); // شروع پاکسازی خودکار در پس‌زمینه
+      _bgManager!.startMaintenance();
       
     } catch (e, st) {
       RyvnLogger.error('VpnService init failed', error: e, stack: st);
@@ -60,9 +75,13 @@ class VpnService {
       final parsed = FlutterVless.parse(server.toShareLink());
       if (parsed == null) throw Exception('Invalid share link');
 
+      // اعمال قانون Split Tunneling (عبور ندادن ترافیک ایران)
+      final configJson = parsed.getFullConfiguration();
+      final bypassedConfig = XrayRouting.applyBypassIran(configJson);
+
       await vless!.startVless(
         remark: parsed.remark,
-        config: parsed.getFullConfiguration(),
+        config: bypassedConfig,
       );
       return true;
     } catch (e, st) {
@@ -72,7 +91,6 @@ class VpnService {
     }
   }
 
-  /// متد اتصال هوشمند (انتخاب بهترین سرور با هوش مصنوعی/الگوریتم)
   Future<VpnServer?> connectSmart(List<VpnServer> servers) async {
     if (vless == null) await initialize();
     if (_smartConnector == null) return null;
