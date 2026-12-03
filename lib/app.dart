@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'presentation/providers/vpn_provider.dart';
 import 'data/services/vpn_service.dart';
 import 'routing/app_router.dart';
+import 'core/app_theme.dart';
 
 class RyvnApp extends StatelessWidget {
   const RyvnApp({super.key});
@@ -17,12 +18,11 @@ class RyvnApp extends StatelessWidget {
       ],
       child: MaterialApp.router(
         title: 'RYVN',
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
-          useMaterial3: true,
-        ),
-        darkTheme: ThemeData.dark(useMaterial3: true),
+        theme: AppTheme.lightTheme,
+        darkTheme: AppTheme.darkTheme,
+        themeMode: ThemeMode.dark, // پیش‌فرض روی حالت تاریک
         routerConfig: appRouter,
+        debugShowCheckedModeBanner: false,
       ),
     );
   }
