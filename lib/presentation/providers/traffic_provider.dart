@@ -1,28 +1,40 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../../data/models/traffic_stats.dart';
+import '../../data/services/vpn_service.dart';
+import '../../data/models/connection_state.dart';
 
 class TrafficProvider extends ChangeNotifier {
+  final VpnService _vpnService;
+  
   final List<TrafficStats> _history = [];
   TrafficStats _current = TrafficStats.empty();
   Timer? _timer;
 
-  // برای محاسبه سرعت، به مقادیر قبلی بایت‌ها نیاز داریم
   int _lastTotalDownload = 0;
   int _lastTotalUpload = 0;
+
+  TrafficProvider(this._vpnService);
 
   List<TrafficStats> get history => List.unmodifiable(_history);
   TrafficStats get current => _current;
 
-  /// شروع دریافت آمار (هر ثانیه یکبار)
   void startTracking() {
     _timer?.cancel();
+    _lastTotalDownload = 0;
+    _lastTotalUpload = 0;
+
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      _fetchStats();
+      final state = _vpnService.currentState;
+      
+      if (state.status == VpnConnectionStatus.connected) {
+        _calculateSpeed(state.downloadBytes, state.uploadBytes);
+      } else if (state.status == VpnConnectionStatus.disconnected) {
+        stopTracking();
+      }
     });
   }
 
-  /// توقف دریافت آمار
   void stopTracking() {
     _timer?.cancel();
     _timer = null;
@@ -31,17 +43,14 @@ class TrafficProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// این متد در نسخه نهایی به VpnService یا flutter_vless متصل می‌شود
-  /// برای تست، مقادیر رندوم تولید می‌کند.
-  void _fetchStats() {
-    // ⚠️ در نسخه نهایی، مقادیر زیر را از vpnService.state.downloadBytes بگیرید
-    // مثال: final newTotalDown = vpnService.currentState.downloadBytes;
-    
-    // شبیه‌سازی داده (برای تست UI):
-    final newTotalDown = _lastTotalDownload + (1000 + DateTime.now().millisecond * 15); 
-    final newTotalUp = _lastTotalUpload + (200 + DateTime.now().millisecond * 3);
+  void _calculateSpeed(int newTotalDown, int newTotalUp) {
+    // اگر مقدار اولیه صفر بود (شروع اتصال)، ست می‌کنیم تا سرعت منفی نشود
+    if (_lastTotalDownload == 0 && _lastTotalUpload == 0) {
+      _lastTotalDownload = newTotalDown;
+      _lastTotalUpload = newTotalUp;
+      return;
+    }
 
-    // محاسبه سرعت لحظه‌ای (بایت بر ثانیه -> کیلوبایت بر ثانیه)
     final deltaDown = newTotalDown - _lastTotalDownload;
     final deltaUp = newTotalUp - _lastTotalUpload;
 
@@ -53,13 +62,12 @@ class TrafficProvider extends ChangeNotifier {
 
     _current = TrafficStats(
       timestamp: DateTime.now(),
-      downloadSpeedKbps: downKbps,
-      uploadSpeedKbps: upKbps,
+      downloadSpeedKbps: downKbps < 0 ? 0 : downKbps,
+      uploadSpeedKbps: upKbps < 0 ? 0 : upKbps,
       totalDownloadBytes: newTotalDown,
       totalUploadBytes: newTotalUp,
     );
 
-    // نگهداری ۳۰ ثانیه اخیر برای نمودار
     _history.add(_current);
     if (_history.length > 30) {
       _history.removeAt(0);
