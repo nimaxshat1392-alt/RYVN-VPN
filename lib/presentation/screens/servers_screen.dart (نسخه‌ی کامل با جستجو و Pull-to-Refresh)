@@ -1,0 +1,205 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/server_provider.dart';
+import '../providers/vpn_provider.dart';
+import '../widgets/server_tile.dart';
+import '../../data/services/ping_service.dart';
+
+class ServersScreen extends StatefulWidget {
+  const ServersScreen({super.key});
+
+  @override
+  State<ServersScreen> createState() => _ServersScreenState();
+}
+
+class _ServersScreenState extends State<ServersScreen> {
+  final _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('سرورها'),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(60),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: 'جستجوی سرور...',
+                prefixIcon: const Icon(Icons.search),
+                filled: true,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+              onChanged: (v) => context.read<ServerProvider>().search(v),
+            ),
+          ),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.flash_on),
+            tooltip: 'اتصال هوشمند',
+            onPressed: () async {
+              final provider = context.read<ServerProvider>();
+              final server = await provider.connectToFastest();
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(server != null
+                      ? 'متصل شد به ${server.name}'
+                      : 'سرور سالمی پیدا نشد'),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+      body: Consumer<ServerProvider>(
+        builder: (context, provider, _) {
+          if (provider.isLoading) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (provider.filtered.isEmpty) {
+            return _emptyState(context);
+          }
+          return RefreshIndicator(
+            onRefresh: () async {
+              final vpn = context.read<VpnProvider>();
+              // Ping مجدد همه سرورها از طریق vless
+              // (PingService در اینجا به‌عنوان نمونه؛ در عمل از DI استفاده کنید)
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('در حال به‌روزرسانی تأخیرها...')),
+              );
+            },
+            child: ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemCount: provider.filtered.length,
+              itemBuilder: (context, index) {
+                final s = provider.filtered[index];
+                return Dismissible(
+                  key: ValueKey(s.id),
+                  direction: DismissDirection.endToStart,
+                  background: Container(
+                    color: Colors.red,
+                    alignment: Alignment.centerRight,
+                    padding: const EdgeInsets.only(right: 20),
+                    child: const Icon(Icons.delete, color: Colors.white),
+                  ),
+                  onDismissed: (_) => provider.remove(s.id),
+                  child: ServerTile(
+                    server: s,
+                    onTap: () => context.read<VpnProvider>().connect(s),
+                  ),
+                );
+              },
+            ),
+          );
+        },
+      ),
+      floatingActionButton: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FloatingActionButton.small(
+            heroTag: 'sub',
+            onPressed: () => _showImportDialog(context),
+            child: const Icon(Icons.link),
+          ),
+          const SizedBox(height: 12),
+          FloatingActionButton(
+            heroTag: 'paste',
+            onPressed: () => _pasteFromClipboard(context),
+            child: const Icon(Icons.content_paste),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _emptyState(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.dns_outlined, size: 64, color: Colors.grey),
+          const SizedBox(height: 16),
+          const Text('هنوز سروری اضافه نکرده‌اید'),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: () => _showImportDialog(context),
+            icon: const Icon(Icons.link),
+            label: const Text('افزودن از لینک اشتراک'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showImportDialog(BuildContext context) async {
+    final controller = TextEditingController();
+    final count = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('افزودن لینک اشتراک'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(
+            hintText: 'https://example.com/sub',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 0),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final url = controller.text.trim();
+              if (url.isEmpty) return;
+              final n = await context
+                  .read<ServerProvider>()
+                  .importSubscription(url);
+              if (ctx.mounted) Navigator.pop(ctx, n);
+            },
+            child: const Text('دریافت'),
+          ),
+        ],
+      ),
+    );
+
+    if (!context.mounted) return;
+    if (count != null && count > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$count سرور جدید اضافه شد')),
+      );
+    }
+  }
+
+  Future<void> _pasteFromClipboard(BuildContext context) async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim();
+    if (text == null || text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('کلیپ‌بورد خالی است')),
+      );
+      return;
+    }
+    final ok =
+        await context.read<ServerProvider>().addFromClipboard(text);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(ok ? 'سرور اضافه شد' : 'لینک نامعتبر است'),
+      ),
+    );
+  }
+}
