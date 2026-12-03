@@ -1,0 +1,17 @@
+package com.ryvn.vpn
+
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+
+/**
+ * دیگر نیازی به MethodChannel دستی برای startVpn/stopVpn نیست.
+ * flutter_vless خودش از طریق Platform Channel داخلی با VpnService صحبت می‌کند.
+ * این Activity فقط باید FlutterEngine را بالا بیاورد.
+ */
+class MainActivity : FlutterActivity() {
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        // تمام منطق VPN از طریق پکیج flutter_vless مدیریت می‌شود.
+        // RyvnVpnService به عنوان بک‌اند بومی توسط پکیج فراخوانی می‌شود.
+    }
+}
