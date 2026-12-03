@@ -41,12 +41,15 @@ class HomeScreen extends StatelessWidget {
             return Column(
               children: [
                 const Spacer(),
+                
                 if (vpn.isConnected)
                   ConnectionStatusCard(
                     serverName: vpn.activeServer?.name ?? 'سرور ناشناس',
                     ping: 35,
                   ),
+                
                 const SizedBox(height: 40),
+
                 if (vpn.isAutoConnecting) ...[
                   SizedBox(
                     width: 180,
@@ -72,7 +75,10 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 24),
-                  Text(vpn.autoConnectStage, style: const TextStyle(color: Colors.white70, fontSize: 14)),
+                  Text(
+                    vpn.autoConnectStage,
+                    style: const TextStyle(color: Colors.white70, fontSize: 14),
+                  ),
                 ] else ...[
                   ConnectButton(
                     isConnected: vpn.isConnected,
@@ -95,10 +101,20 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                 ],
+
                 const Spacer(),
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 40),
-                  child: TrafficIndicator(uploadBytes: 0, downloadBytes: 0, duration: Duration.zero),
+
+                // کارت‌های ترافیک با قابلیت کلیک برای رفتن به صفحه آمار زنده
+                GestureDetector(
+                  onTap: () => context.push('/traffic'),
+                  child: const Padding(
+                    padding: EdgeInsets.only(bottom: 40),
+                    child: TrafficIndicator(
+                      uploadBytes: 0,
+                      downloadBytes: 0,
+                      duration: Duration.zero,
+                    ),
+                  ),
                 ),
               ],
             );
