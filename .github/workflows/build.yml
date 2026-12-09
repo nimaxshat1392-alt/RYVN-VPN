@@ -1,4 +1,4 @@
-name: Auto-Fix and Build RYVN APK
+name: Auto-Fix v2 Embedding and Build APK
 
 on:
   push:
@@ -23,261 +23,113 @@ jobs:
         with:
           channel: 'stable'
 
-      # ⚡ جادو اینجاست: خودکار فایل‌های خراب را با کدهای صحیح بازنویسی می‌کند
-      - name: Auto-Fix Broken Dart Files
+      # 🪄 جادوی اصلی: بازنویسی فایل‌های اندروید برای ساختار v2
+      - name: Auto-Fix Android v2 Embedding Files
         run: |
-          mkdir -p lib/data/services lib/domain/usecases
+          mkdir -p android/app/src/main/kotlin/com/ryvn/vpn
           
-          cat > lib/data/services/subscription_service.dart << 'EOF'
-          import 'package:http/http.dart' as http;
-          import 'package:flutter_vless/flutter_vless.dart';
-          import '../../core/logger.dart';
-          import '../models/server.dart';
+          # 1. اصلاح AndroidManifest.xml (حذف ارجاعات v1)
+          cat > android/app/src/main/AndroidManifest.xml << 'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:tools="http://schemas.android.com/tools">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.BIND_VPN_SERVICE"
+                  tools:ignore="ProtectedPermissions" />
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-          class SubscriptionService {
-            Future<List<VpnServer>> importFromUrl(String url) async {
-              try {
-                final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 10));
-                if (res.statusCode != 200) return [];
-                final profiles = FlutterVless.parseMany(res.body);
-                final servers = <VpnServer>[];
-                for (var i = 0; i < profiles.length; i++) {
-                  final p = profiles[i];
-                  servers.add(
-                    VpnServer(
-                      id: '${p.address}_${p.port}_${DateTime.now().microsecondsSinceEpoch}_$i',
-                      name: p.remark.isNotEmpty ? p.remark : 'Server ${i + 1}',
-                      address: p.address ?? '',
-                      port: p.port ?? 443,
-                      uuid: p.id ?? '',
-                      protocol: p.protocol,
-                      security: p.security,
-                      flow: p.flow,
-                      sni: p.sni,
-                      fingerprint: p.fingerprint,
-                      publicKey: p.publicKey,
-                      shortId: p.shortId,
-                      spiderX: p.spiderX,
-                      network: p.network,
-                      path: p.path,
-                      host: p.address,
-                    ),
-                  );
-                }
-                return servers;
-              } catch (e) {
-                RyvnLogger.error('importFromUrl failed: $e');
-                return [];
+              <application
+                  android:label="RYVN"
+                  android:name="${applicationName}"
+                  android:icon="@mipmap/ic_launcher">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:launchMode="singleTop"
+                      android:theme="@style/LaunchTheme"
+                      android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+                      android:hardwareAccelerated="true"
+                      android:windowSoftInputMode="adjustResize">
+                      <meta-data
+                        android:name="io.flutter.embedding.android.NormalTheme"
+                        android:resource="@style/NormalTheme"
+                        />
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+                  <meta-data
+                      android:name="flutterEmbedding"
+                      android:value="2" />
+              </application>
+          </manifest>
+          EOF
+
+          # 2. اصلاح MainActivity.kt (استفاده از FlutterActivity جدید)
+          cat > android/app/src/main/kotlin/com/ryvn/vpn/MainActivity.kt << 'EOF'
+          package com.ryvn.vpn
+
+          import io.flutter.embedding.android.FlutterActivity
+          import io.flutter.embedding.engine.FlutterEngine
+
+          class MainActivity : FlutterActivity() {
+              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+                  super.configureFlutterEngine(flutterEngine)
               }
-            }
+          }
+          EOF
+          
+          # 3. تنظیم Gradle برای ساختار v2
+          cat > android/app/build.gradle << 'EOF'
+          plugins {
+              id "com.android.application"
+              id "kotlin-android"
+              id "dev.flutter.flutter-gradle-plugin"
+          }
+
+          android {
+              namespace = "com.ryvn.vpn"
+              compileSdk = 36
+              ndkVersion = "28.2.13676358"
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+
+              defaultConfig {
+                  applicationId = "com.ryvn.vpn"
+                  minSdk = 21
+                  targetSdk = 36
+                  versionCode = 1
+                  versionName = "1.0.0"
+              }
+
+              buildTypes {
+                  release {
+                      signingConfig = signingConfigs.debug
+                  }
+              }
+          }
+
+          flutter {
+              source = "../.."
           }
           EOF
 
-          cat > lib/domain/usecases/auto_connect_usecase.dart << 'EOF'
-          import 'package:flutter_vless/flutter_vless.dart';
-          import '../../data/models/server.dart';
-          import '../../data/services/subscription_service.dart';
-          import '../../core/logger.dart';
-
-          class AutoConnectUseCase {
-            final SubscriptionService _subscriptionService;
-            final FlutterVless _vless;
-
-            static const _sources = [
-              'https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/top100.txt',
-              'https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/top.txt',
-              'https://raw.githubusercontent.com/rtwo2/FastNodes/main/sub/verified.txt',
-            ];
-
-            AutoConnectUseCase({
-              required SubscriptionService subscriptionService,
-              required FlutterVless vless,
-            })  : _subscriptionService = subscriptionService,
-                  _vless = vless;
-
-            Future<VpnServer?> execute({
-              void Function(String stage, int percent)? onProgress,
-            }) async {
-              try {
-                onProgress?.call('در حال دریافت سرورها...', 10);
-                final servers = await _fetchAllSources();
-                if (servers.isEmpty) return null;
-
-                onProgress?.call('تست سرعت ${servers.length} سرور...', 40);
-                final healthy = await _pingAllParallel(servers, onProgress);
-                if (healthy.isEmpty) return null;
-
-                onProgress?.call('انتخاب بهترین سرور...', 70);
-                healthy.sort((a, b) => a.delay.compareTo(b.delay));
-                return healthy.first.server;
-              } catch (e, st) {
-                RyvnLogger.error('AutoConnect failed', error: e, stack: st);
-                return null;
-              }
-            }
-
-            Future<List<VpnServer>> _fetchAllSources() async {
-              final results = await Future.wait(
-                _sources.map((url) => _subscriptionService.importFromUrl(url)),
-              );
-              final seen = <String>{};
-              final servers = <VpnServer>[];
-              for (final list in results) {
-                for (final s in list) {
-                  if (seen.add('${s.address}:${s.port}')) servers.add(s);
-                }
-              }
-              return servers;
-            }
-
-            Future<List<_PingResult>> _pingAllParallel(List<VpnServer> servers, void Function(String, int)? onProgress) async {
-              final results = <_PingResult>[];
-              var completed = 0;
-              final total = servers.length;
-              const concurrency = 20;
-              for (var i = 0; i < servers.length; i += concurrency) {
-                final end = (i + concurrency > total) ? total : i + concurrency;
-                final chunk = servers.sublist(i, end);
-                final chunkResults = await Future.wait(chunk.map((s) => _pingSingle(s)));
-                results.addAll(chunkResults.whereType<_PingResult>());
-                completed += chunk.length;
-                final percent = 40 + (30 * completed ~/ total);
-                onProgress?.call('تست $completed از $total...', percent);
-              }
-              return results;
-            }
-
-            Future<_PingResult?> _pingSingle(VpnServer server) async {
-              try {
-                final parsed = FlutterVless.parse(server.toShareLink());
-                if (parsed == null) return null;
-                final delay = await _vless.getServerDelay(
-                  config: parsed.getFullConfiguration(),
-                  url: 'https://www.google.com/generate_204',
-                );
-                if (delay < 0) return null;
-                return _PingResult(server: server, delay: delay);
-              } catch (_) {
-                return null;
-              }
-            }
-          }
-
-          class _PingResult {
-            final VpnServer server;
-            final int delay;
-            const _PingResult({required this.server, required this.delay});
-          }
-          EOF
-
-          cat > lib/data/services/vpn_service.dart << 'EOF'
-          import 'dart:async';
-          import 'package:flutter_vless/flutter_vless.dart';
-          import '../../core/logger.dart';
-          import '../../core/ai/background_server_manager.dart';
-          import '../../core/xray_routing.dart';
-          import '../models/server.dart';
-          import '../models/connection_state.dart';
-          import '../repositories/server_repository.dart';
-
-          class VpnService {
-            FlutterVless? vless;
-            VpnConnectionState _state = const VpnConnectionState();
-            final _stateController = StreamController<VpnConnectionState>.broadcast();
-            BackgroundServerManager? _bgManager;
-
-            Stream<VpnConnectionState> get stateStream => _stateController.stream;
-            VpnConnectionState get currentState => _state;
-
-            Future<void> initialize() async {
-              try {
-                vless = FlutterVless(
-                  options: const VlessOptions(
-                    reconnect: ReconnectOptions(
-                      enabled: true,
-                      initialDelay: Duration(seconds: 1),
-                      maxDelay: Duration(seconds: 10),
-                      maxAttempts: 0,
-                    ),
-                  ),
-                  onStatusChanged: (status) {
-                    final s = status.state.toString().toLowerCase();
-                    final down = status.download ?? 0;
-                    final up = status.upload ?? 0;
-                    final duration = status.duration ?? Duration.zero;
-
-                    if (s.contains('connected')) {
-                      _emit(_state.copyWith(
-                        status: VpnConnectionStatus.connected,
-                        downloadBytes: down,
-                        uploadBytes: up,
-                        connectedDuration: duration,
-                      ));
-                    } else if (s.contains('disconnected')) {
-                      _emit(const VpnConnectionState());
-                    } else if (s.contains('connecting')) {
-                      _emit(_state.copyWith(status: VpnConnectionStatus.connecting));
-                    }
-                  },
-                );
-                
-                await vless!.initializeVless(
-                  providerBundleIdentifier: 'com.ryvn.vpn.tunnel',
-                  groupIdentifier: 'group.com.ryvn.vpn',
-                );
-
-                _bgManager = BackgroundServerManager(vless!, ServerRepository());
-                _bgManager!.startMaintenance();
-              } catch (e, st) {
-                RyvnLogger.error('VpnService init failed', error: e, stack: st);
-              }
-            }
-
-            Future<bool> connect(VpnServer server) async {
-              if (vless == null) await initialize();
-              _emit(_state.copyWith(status: VpnConnectionStatus.connecting));
-              try {
-                final parsed = FlutterVless.parse(server.toShareLink());
-                if (parsed == null) throw Exception('Invalid share link');
-                final configJson = parsed.getFullConfiguration();
-                final bypassedConfig = XrayRouting.applyBypassIran(configJson);
-                await vless!.startVless(
-                  remark: parsed.remark,
-                  config: bypassedConfig,
-                );
-                return true;
-              } catch (e, st) {
-                RyvnLogger.error('Connect failed', error: e, stack: st);
-                _emit(_state.copyWith(status: VpnConnectionStatus.error, errorMessage: e.toString()));
-                return false;
-              }
-            }
-
-            Future<void> disconnect() async {
-              _emit(_state.copyWith(status: VpnConnectionStatus.disconnecting));
-              try {
-                await vless?.stopVless();
-                _emit(const VpnConnectionState());
-              } catch (e) {
-                RyvnLogger.error('Disconnect failed: $e');
-              }
-            }
-
-            void _emit(VpnConnectionState newState) {
-              _state = newState;
-              _stateController.add(newState);
-            }
-          }
-          EOF
-
-      # ⚡ نصب و آماده‌سازی
       - name: Clean Project
         run: flutter clean
 
       - name: Install Dependencies
         run: flutter pub get
 
-      # 🚀 ساخت نهایی
       - name: Build Release APK
         run: flutter build apk --release
 
