@@ -37,11 +37,128 @@ jobs:
           rm -rf lib
           mv lib_backup lib
 
-      # 🩹 اصلاح کدهای دارت (اینبار دقیق و بدون خطا)
+      # 🩹 اصلاح کدهای دارت (هماهنگ با آخرین نسخه flutter_vless)
       - name: Fix Dart Files
         run: |
-          mkdir -p lib/data/services lib/domain/usecases
+          mkdir -p lib/data/services lib/domain/usecases lib/data/models
           
+          # ۱. بازنویسی مدل سرور برای اضافه شدن uuid به copyWith
+          cat > lib/data/models/server.dart << 'EOF'
+          import 'package:flutter/foundation.dart';
+
+          @immutable
+          class VpnServer {
+            final String id;
+            final String name;
+            final String address;
+            final int port;
+            final String uuid;
+            final String protocol;
+            final String security;
+            final String? flow;
+            final String? sni;
+            final String? fingerprint;
+            final String? publicKey;
+            final String? shortId;
+            final String? spiderX;
+            final String? network;
+            final String? path;
+            final String? host;
+            final bool isFavorite;
+            final int? lastPingMs;
+            final DateTime? lastConnectedAt;
+
+            const VpnServer({
+              required this.id,
+              required this.name,
+              required this.address,
+              required this.port,
+              required this.uuid,
+              this.protocol = 'vless',
+              this.security = 'reality',
+              this.flow = 'xtls-rprx-vision',
+              this.sni,
+              this.fingerprint,
+              this.publicKey,
+              this.shortId,
+              this.spiderX,
+              this.network,
+              this.path,
+              this.host,
+              this.isFavorite = false,
+              this.lastPingMs,
+              this.lastConnectedAt,
+            });
+
+            String toShareLink() {
+              final params = <String, String>{
+                'type': network ?? 'tcp',
+                'security': security,
+                'flow': flow ?? 'xtls-rprx-vision',
+                if (sni != null) 'sni': sni!,
+                if (fingerprint != null) 'fp': fingerprint!,
+                if (publicKey != null) 'pbk': publicKey!,
+                if (shortId != null) 'sid': shortId!,
+                if (spiderX != null) 'spx': spiderX!,
+                if (path != null) 'path': path!,
+                if (host != null) 'host': host!,
+              };
+              final query = params.entries.map((e) => '${e.key}=${Uri.encodeComponent(e.value)}').join('&');
+              return 'vless://$uuid@$address:$port?$query#$name';
+            }
+
+            factory VpnServer.fromJson(Map<String, dynamic> json) {
+              return VpnServer(
+                id: json['id'] as String,
+                name: json['name'] as String,
+                address: json['address'] as String,
+                port: json['port'] as int,
+                uuid: json['uuid'] as String? ?? '',
+                protocol: json['protocol'] as String? ?? 'vless',
+                security: json['security'] as String? ?? 'reality',
+                flow: json['flow'] as String?,
+                sni: json['sni'] as String?,
+                fingerprint: json['fingerprint'] as String?,
+                publicKey: json['publicKey'] as String?,
+                shortId: json['shortId'] as String?,
+                spiderX: json['spiderX'] as String?,
+                network: json['network'] as String?,
+                path: json['path'] as String?,
+                host: json['host'] as String?,
+                isFavorite: json['isFavorite'] as bool? ?? false,
+                lastPingMs: json['lastPingMs'] as int?,
+                lastConnectedAt: json['lastConnectedAt'] != null ? DateTime.parse(json['lastConnectedAt'] as String) : null,
+              );
+            }
+
+            Map<String, dynamic> toJson() => {
+                  'id': id, 'name': name, 'address': address, 'port': port, 'uuid': uuid,
+                  'protocol': protocol, 'security': security, 'flow': flow, 'sni': sni,
+                  'fingerprint': fingerprint, 'publicKey': publicKey, 'shortId': shortId,
+                  'spiderX': spiderX, 'network': network, 'path': path, 'host': host,
+                  'isFavorite': isFavorite, 'lastPingMs': lastPingMs,
+                  'lastConnectedAt': lastConnectedAt?.toIso8601String(),
+                };
+
+            VpnServer copyWith({
+              String? name, String? uuid, String? address, int? port,
+              bool? isFavorite, int? lastPingMs, DateTime? lastConnectedAt,
+            }) {
+              return VpnServer(
+                id: id, name: name ?? this.name, address: address ?? this.address,
+                port: port ?? this.port, uuid: uuid ?? this.uuid,
+                protocol: protocol, security: security, flow: flow, sni: sni,
+                fingerprint: fingerprint, publicKey: publicKey, shortId: shortId,
+                spiderX: spiderX, network: network, path: path, host: host,
+                isFavorite: isFavorite ?? this.isFavorite,
+                lastPingMs: lastPingMs ?? this.lastPingMs,
+                lastConnectedAt: lastConnectedAt ?? this.lastConnectedAt,
+              );
+            }
+          }
+          EOF
+
+          # ۲. بازنویسی سرویس اشتراک برای استفاده از Uri.parse
           cat > lib/data/services/subscription_service.dart << 'EOF'
           import 'package:http/http.dart' as http;
           import 'package:flutter_vless/flutter_vless.dart';
@@ -53,28 +170,33 @@ jobs:
               try {
                 final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 10));
                 if (res.statusCode != 200) return [];
+                
                 final profiles = FlutterVless.parseMany(res.body);
                 final servers = <VpnServer>[];
+
                 for (var i = 0; i < profiles.length; i++) {
                   final p = profiles[i];
+                  final uri = Uri.parse(p.url);
+                  final query = uri.queryParameters;
+
                   servers.add(
                     VpnServer(
                       id: '${p.address}_${p.port}_${DateTime.now().microsecondsSinceEpoch}_$i',
                       name: p.remark.isNotEmpty ? p.remark : 'Server ${i + 1}',
                       address: p.address ?? '',
                       port: p.port ?? 443,
-                      uuid: p.id ?? '',
-                      protocol: p.protocol,
+                      uuid: uri.userInfo,
+                      protocol: uri.scheme,
                       security: p.security,
-                      flow: p.flow,
-                      sni: p.sni,
-                      fingerprint: p.fingerprint,
-                      publicKey: p.publicKey,
-                      shortId: p.shortId,
-                      spiderX: p.spiderX,
+                      flow: query['flow'],
+                      sni: query['sni'],
+                      fingerprint: query['fp'],
+                      publicKey: query['pbk'],
+                      shortId: query['sid'],
+                      spiderX: query['spx'],
                       network: p.network,
-                      path: p.path,
-                      host: p.address,
+                      path: query['path'],
+                      host: query['host'],
                     ),
                   );
                 }
@@ -87,6 +209,7 @@ jobs:
           }
           EOF
 
+          # ۳. بازنویسی usecase
           cat > lib/domain/usecases/auto_connect_usecase.dart << 'EOF'
           import 'package:flutter_vless/flutter_vless.dart';
           import '../../data/models/server.dart';
@@ -184,6 +307,7 @@ jobs:
           }
           EOF
 
+          # ۴. بازنویسی سرویس اصلی VPN
           cat > lib/data/services/vpn_service.dart << 'EOF'
           import 'dart:async';
           import 'package:flutter_vless/flutter_vless.dart';
@@ -208,10 +332,8 @@ jobs:
                 vless = FlutterVless(
                   options: const VlessOptions(
                     reconnect: ReconnectOptions(
-                      enabled: true,
-                      initialDelay: Duration(seconds: 1),
-                      maxDelay: Duration(seconds: 10),
-                      maxAttempts: 0,
+                      enabled: true, initialDelay: Duration(seconds: 1),
+                      maxDelay: Duration(seconds: 10), maxAttempts: 0,
                     ),
                   ),
                   onStatusChanged: (status) {
@@ -221,12 +343,7 @@ jobs:
                     final duration = status.duration ?? Duration.zero;
 
                     if (s.contains('connected')) {
-                      _emit(_state.copyWith(
-                        status: VpnConnectionStatus.connected,
-                        downloadBytes: down,
-                        uploadBytes: up,
-                        connectedDuration: duration,
-                      ));
+                      _emit(_state.copyWith(status: VpnConnectionStatus.connected, downloadBytes: down, uploadBytes: up, connectedDuration: duration));
                     } else if (s.contains('disconnected')) {
                       _emit(const VpnConnectionState());
                     } else if (s.contains('connecting')) {
@@ -255,10 +372,7 @@ jobs:
                 if (parsed == null) throw Exception('Invalid share link');
                 final configJson = parsed.getFullConfiguration();
                 final bypassedConfig = XrayRouting.applyBypassIran(configJson);
-                await vless!.startVless(
-                  remark: parsed.remark,
-                  config: bypassedConfig,
-                );
+                await vless!.startVless(remark: parsed.remark, config: bypassedConfig);
                 return true;
               } catch (e, st) {
                 RyvnLogger.error('Connect failed', error: e, stack: st);
@@ -301,9 +415,7 @@ jobs:
                   sourceCompatibility = JavaVersion.VERSION_17
                   targetCompatibility = JavaVersion.VERSION_17
               }
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
+              kotlinOptions { jvmTarget = "17" }
               defaultConfig {
                   applicationId = "com.ryvn.vpn"
                   minSdk = 21
@@ -312,14 +424,10 @@ jobs:
                   versionName = "1.0.0"
               }
               buildTypes {
-                  release {
-                      signingConfig = signingConfigs.debug
-                  }
+                  release { signingConfig = signingConfigs.debug }
               }
           }
-          flutter {
-              source = "../.."
-          }
+          flutter { source = "../.." }
           EOF
           
           sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.BIND_VPN_SERVICE" tools:ignore="ProtectedPermissions" />#' android/app/src/main/AndroidManifest.xml
